@@ -64,7 +64,8 @@ check(typeof listener === 'function', '注册 webserver/index-inject 监听')
 
 const table = []
 listener(table)
-check(table.length === 1, '推送了 1 行注入', `实际 ${table.length}`)
+check(table.length === 2 && table[1].kind === 'script' && table[1].placement === 'body',
+  '样式之后注入输入区背景定位脚本', `实际 ${table.length}`)
 
 const row = table[0]
 check(row?.kind === 'style', "行类型是 'style'", String(row?.kind))
@@ -264,7 +265,7 @@ check(/background-image:\s*var\(--dsh-ui-bg-image\)/.test(ruleBlock('html')), '<
 // 不能直接改座位自己的 background：应用那条 .composerSeat 渐隐规则要保持原样，
 // 遮挡全靠新的 ::before，这样出问题只需删掉这一段。
 const seatUses = [...css.matchAll(/\[data-composer-seat\]/g)]
-check(seatUses.length > 0 && seatUses.every(m => css.startsWith('::before', m.index + m[0].length)),
+check(seatUses.length > 0 && seatUses.every(m => /^(?:\[style\*="--dsh-seat-pos"\])?::before/.test(css.slice(m.index + m[0].length))),
   '只对座位加 ::before，没有覆盖座位自身的声明', `出现 ${seatUses.length} 次`)
 
 // ── 护栏 7：停靠卡片去毛玻璃 ────────────────────────────────────────────────
