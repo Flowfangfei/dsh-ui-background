@@ -29,6 +29,66 @@ export function apply(ctx) {
       ctx.logger?.warn?.(`custom-ui-background: 无法读取 ${CSS_URL.pathname}: ${String(error)}`)
       return
     }
+    text += `
+html body [data-conversation-content][data-content-phase='active'] [data-composer-seat][style*="--dsh-seat-pos"]::before {
+  background-attachment: scroll, scroll, scroll !important;
+  background-position: var(--dsh-seat-pos) !important;
+  background-size: var(--dsh-seat-size) !important;
+}`
     table.push({ kind: 'style', text })
+    table.push({ kind: 'script', placement: 'body', text: `(${alignComposer.toString()})()` })
   })
+}
+
+// 变换祖先可能让 fixed 背景退回局部坐标。只替换遮挡层最下面的图片定位。
+function alignComposer() {
+  const root = document.documentElement
+  const selector = '[data-conversation-content][data-content-phase="active"] [data-composer-seat]'
+  const wallpaper = new Image()
+  wallpaper.onload = () => {
+    const seats = new Set()
+    function align() {
+      const scale = Math.max(innerWidth / wallpaper.naturalWidth, innerHeight / wallpaper.naturalHeight)
+      const w = wallpaper.naturalWidth * scale
+      const h = wallpaper.naturalHeight * scale
+      for (const seat of seats) {
+        const box = seat.getBoundingClientRect()
+        const x = (innerWidth - w) / 2 - box.left
+        const y = (innerHeight - h) / 2 - box.top
+        const value = `0 0, 0 0, ${x}px ${y}px`
+        const size = `auto, auto, ${w}px ${h}px`
+        if (seat.style.getPropertyValue('--dsh-seat-pos') !== value)
+          seat.style.setProperty('--dsh-seat-pos', value)
+        if (seat.style.getPropertyValue('--dsh-seat-size') !== size)
+          seat.style.setProperty('--dsh-seat-size', size)
+      }
+    }
+    const resize = new ResizeObserver(align)
+    function sync() {
+      for (const seat of seats) {
+        if (seat.isConnected && seat.matches(selector)) continue
+        resize.unobserve(seat)
+        seats.delete(seat)
+      }
+      for (const seat of document.querySelectorAll(selector)) {
+        if (seats.has(seat)) continue
+        seats.add(seat)
+        resize.observe(seat)
+      }
+      align()
+    }
+    let frame
+    function schedule() {
+      if (!frame) frame = requestAnimationFrame(() => { frame = 0; sync() })
+    }
+    new MutationObserver(schedule).observe(root, {
+      subtree: true, childList: true, attributeFilter: ['data-content-phase'],
+    })
+    addEventListener('resize', schedule)
+    addEventListener('transitionend', schedule, true)
+    addEventListener('animationend', schedule, true)
+    sync()
+  }
+  const url = getComputedStyle(root).backgroundImage.match(/^url\("([^"]+)"\)$/)
+  if (url && url[1].startsWith('data:image/')) wallpaper.src = url[1]
 }
